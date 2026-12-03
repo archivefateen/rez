@@ -68,7 +68,7 @@ app.use(session({
     maxAge: 7 * 24 * 60 * 60 * 1000
   }
 }));
-app.use(express.static("public"));
+app.use(express.static(path.join(__dirname, "public")));
 
 function requireAuth(req, res, next) {
   if (!req.session.userId) return res.status(401).json({ error: "Please log in first." });
