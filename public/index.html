@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>My Wallet</title>
+    <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+
+    <style>
+        * {
+            box-sizing: border-box;
+            font-family: Arial, sans-serif;
+        }
+
+        body {
+            margin: 0;
+            background: #f4f6fb;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 430px;
+            margin: 40px auto;
+        }
+
+        h2 {
+            margin-bottom: 20px;
+        }
+
+        .balance {
+            background: linear-gradient(135deg, #172554, #2563eb);
+            color: white;
+            padding: 28px;
+            border-radius: 18px;
+            margin-bottom: 20px;
+        }
+
+        .balance h1 {
+            font-size: 36px;
+            margin: 15px 0;
+        }
+
+        .card {
+            background: white;
+            padding: 24px;
+            border-radius: 16px;
+            margin-bottom: 20px;
+        }
+
+        input {
+            width: 100%;
+            padding: 15px;
+            border: 1px solid #ddd;
+            border-radius: 10px;
+            margin: 12px 0;
+            font-size: 16px;
+        }
+
+        button {
+            width: 100%;
+            padding: 15px;
+            border: none;
+            border-radius: 10px;
+            background: #2563eb;
+            color: white;
+            font-size: 16px;
+            cursor: pointer;
+        }
+
+        button:disabled {
+            opacity: .6;
+        }
+
+        .transaction {
+            display: flex;
+            justify-content: space-between;
+            padding: 14px 0;
+            border-bottom: 1px solid #eee;
+        }
+
+        .green {
+            color: #16a34a;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="container">
+
+        <h2>My Wallet</h2>
+
+        <div class="card" id="authCard">
+            <h3>Login / Register</h3>
+
+            <input type="email" id="email" placeholder="Enter your email">
+
+            <input type="password" id="password" placeholder="Enter password (minimum 8 characters)">
+
+            <button onclick="login()">Login</button>
+
+            <br><br>
+
+            <button onclick="register()">Create Account</button>
+        </div>
+        <div class="card">
+            <h3>Add Money</h3>
+
+            <input type="number" id="amount" placeholder="Enter amount (₹)" min="1" step="1">
+
+            <button id="payButton" onclick="addMoney()">
+                Add Money
+            </button>
+        </div>
+
+        <div class="card">
+            <h3>Transaction History</h3>
+            <div id="history">
+                No transactions yet.
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        async function login() {
+            await authenticate("/api/login");
+        }
+
+        async function register() {
+            await authenticate("/api/register");
+        }
+
+        async function authenticate(url) {
+            const email = document.getElementById("email").value;
+            const password = document.getElementById("password").value;
+
+            try {
+                const response = await fetch(url, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    credentials: "include",
+                    body: JSON.stringify({ email, password })
+                });
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(data.error);
+                }
+
+                alert("Success! You are logged in.");
+
+                document.getElementById("authCard").style.display = "none";
+
+                await loadWallet();
+
+            } catch (error) {
+                alert(error.message);
+            }
+        }
+
+        async function addMoney() {
+            const amount = Number(document.getElementById("amount").value);
+
+            if (!Number.isSafeInteger(amount) || amount < 1) {
+                alert("Enter a valid amount.");
+                return;
+            }
+
+            const button = document.getElementById("payButton");
+            button.disabled = true;
+
+            try {
+                const response = await fetch("/api/wallet/create-order", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    credentials: "include",
+                    body: JSON.stringify({ amountRupees: amount })
+                });
+
+                if (!response.ok) throw new Error("Order creation failed");
+
+                const order = await response.json();
+
+                const options = {
+                    key: order.keyId,
+                    amount: order.amount,
+                    currency: "INR",
+                    name: "My Website",
+                    description: "Wallet Deposit",
+                    order_id: order.id,
+
+                    method: {
+                        netbanking: true,
+                        card: true,
+                        upi: true,
+                        wallet: false
+                    },
+
+                    handler: async function (payment) {
+                        const result = await fetch("/api/wallet/verify-payment", {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            credentials: "include",
+                            body: JSON.stringify(payment)
+                        });
+
+                        if (result.ok) {
+                            alert("Payment verified successfully!");
+                            await loadWallet();
+                        } else {
+                            alert("Verification pending. Check your wallet later.");
+                        }
+                    },
+
+                    theme: {
+                        color: "#2563eb"
+                    }
+                };
+
+                const checkout = new Razorpay(options);
+
+                checkout.on("payment.failed", function () {
+                    alert("Payment failed.");
+                });
+
+                checkout.open();
+
+            } catch (error) {
+                alert(error.message);
+            } finally {
+                button.disabled = false;
+            }
+        }
+
+        loadWallet().catch(console.error);
+    </script>
+
+</body>
+
+</html>
